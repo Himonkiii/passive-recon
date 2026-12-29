@@ -182,23 +182,9 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Configure `.env` (for the opt-in Active Port Scanner)
 
-Passive OSINT works out of the box with no API keys. To enable the single-use gated **Active port scan**, copy `.env.example` to `.env`:
 
-```bash
-cp .env.example .env
-```
-
-Generate a salted `scrypt` hash for **your own chosen passphrase** and a random 32-byte cookie secret using Python stdlib:
-
-```bash
-python -c 'import hashlib, secrets; pw = input("Choose active-scan key: ").encode(); s = secrets.token_bytes(16); dk = hashlib.scrypt(pw, salt=s, n=16384, r=8, p=1, dklen=32); print(f"ACTIVE_SCAN_KEY_HASH=scrypt$16384$8$1${s.hex()}${dk.hex()}"); print(f"ACTIVE_SCAN_COOKIE_SECRET={secrets.token_hex(32)}")'
-```
-
-Paste the two output lines into `.env`. Never commit `.env` (it is already listed in `.gitignore`).
-
-### 3. Start the server
+### 2. Start the server
 
 ```bash
 uvicorn app:app --reload --host 127.0.0.1 --port 8000
