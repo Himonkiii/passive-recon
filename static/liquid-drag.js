@@ -239,7 +239,9 @@ void main() {
     let vbo = null;
     let textures = new Array(count).fill(null);
     let imageEls = new Array(count).fill(null);
-    let loadingSet = new Set();
+    const decodedByUrl = new Map();
+    const loadingPromises = new Map();
+    let activeToken = 0;
     let destroyed = false;
     let useWebGL = false;
 
@@ -381,45 +383,92 @@ void main() {
 
     function load(index) {
       const idx = wrapIndex(index);
-      if (textures[idx]) return Promise.resolve(textures[idx]);
-      if (imageEls[idx] && (!useWebGL || textures[idx])) return Promise.resolve(imageEls[idx]);
-      if (loadingSet.has(idx)) return Promise.resolve(null);
+      if (useWebGL && textures[idx]) return Promise.resolve(textures[idx]);
+      if (!useWebGL && imageEls[idx]) return Promise.resolve(imageEls[idx]);
 
       const url = items[idx]?.url;
       if (!url) return Promise.resolve(null);
-      loadingSet.add(idx);
 
-      return new Promise((resolve) => {
+      // Reuse already-decoded Image object if cached by URL
+      if (decodedByUrl.has(url)) {
+        const cachedImg = decodedByUrl.get(url);
+        imageEls[idx] = cachedImg;
+        if (useWebGL && !textures[idx]) {
+          uploadTexture(idx, cachedImg);
+        }
+        return Promise.resolve(useWebGL ? textures[idx] : cachedImg);
+      }
+
+      // Share the in-flight promise so concurrent callers NEVER get premature null
+      if (loadingPromises.has(idx)) {
+        return loadingPromises.get(idx);
+      }
+
+      const promise = new Promise((resolve) => {
         const img = new Image();
         img.decoding = "async";
-        img.onload = () => {
-          loadingSet.delete(idx);
+        let settled = false;
+
+        const finishSuccess = () => {
+          if (settled) return;
+          settled = true;
+          loadingPromises.delete(idx);
           if (destroyed) return resolve(null);
+          decodedByUrl.set(url, img);
           imageEls[idx] = img;
           if (useWebGL) {
-            uploadTexture(idx, img);
+            if (!textures[idx]) uploadTexture(idx, img);
             if (idx === currentIndex || idx === fromIdx || idx === toIdx) {
               hideLoading();
               fallbackImg.classList.add("is-hidden");
               render();
             }
-          } else if (idx === currentIndex) {
-            showFallback(idx);
+            resolve(textures[idx]);
+          } else {
+            if (idx === currentIndex) {
+              showFallback(idx);
+            }
+            resolve(img);
           }
-          resolve(img);
         };
+
+        img.onload = () => {
+          if (typeof img.decode === "function") {
+            img.decode().catch(() => {}).finally(finishSuccess);
+          } else {
+            finishSuccess();
+          }
+        };
+
         img.onerror = () => {
-          loadingSet.delete(idx);
+          if (settled) return;
+          settled = true;
+          loadingPromises.delete(idx);
           resolve(null);
         };
+
         img.src = url;
+        if (img.complete && img.naturalWidth > 0) {
+          if (typeof img.decode === "function") {
+            img.decode().catch(() => {}).finally(finishSuccess);
+          } else {
+            finishSuccess();
+          }
+        }
       });
+
+      loadingPromises.set(idx, promise);
+      return promise;
     }
 
-    function preloadNeighbors(idx) {
-      load(idx);
-      if (count > 1) load(wrapIndex(idx + 1));
-      if (count > 2) load(wrapIndex(idx - 1));
+    function preloadAll() {
+      // Load current + immediate neighbors first, then all remaining PNGs immediately in background
+      load(currentIndex);
+      if (count > 1) load(wrapIndex(currentIndex + 1));
+      if (count > 2) load(wrapIndex(currentIndex - 1));
+      for (let i = 0; i < count; i += 1) {
+        if (i !== currentIndex) load(i);
+      }
     }
 
     function render() {
@@ -482,7 +531,9 @@ void main() {
             dragPendingIdx = null;
           }
           render();
-          preloadNeighbors(currentIndex);
+          // Keep neighbors warm in case a texture was still missing
+          if (count > 1) load(wrapIndex(currentIndex + 1));
+          if (count > 2) load(wrapIndex(currentIndex - 1));
           // Halt rAF completely when settled — zero idle GPU cost while scrolling
           frame = 0;
           return;
@@ -524,23 +575,41 @@ void main() {
         return;
       }
 
+      const token = ++activeToken;
+      activeTargetIndex = target;
+
       if (!useWebGL || reducedQuery.matches) {
-        currentIndex = target;
-        activeTargetIndex = target;
-        fromIdx = target;
-        toIdx = target;
-        progress = 0;
-        showFallback(target);
-        if (!silent) notifyIndex(target);
-        preloadNeighbors(target);
+        const commitFallback = () => {
+          if (destroyed || token !== activeToken) return;
+          currentIndex = target;
+          fromIdx = target;
+          toIdx = target;
+          progress = 0;
+          showFallback(target);
+          if (!silent) notifyIndex(target);
+        };
+        if (imageEls[target]) {
+          commitFallback();
+        } else {
+          if (!silent) notifyIndex(target);
+          load(target).then(commitFallback);
+        }
         return;
       }
 
       const direction = forcedDir !== null ? forcedDir : shortestStep(currentIndex, target);
-      load(target).then(() => {
-        if (destroyed) return;
-        const startIdx = animActive ? (progress > 0.5 ? toIdx : fromIdx) : currentIndex;
+      if (textures[target]) {
+        const startIdx = animActive ? (progress > 0.5 && textures[toIdx] ? toIdx : fromIdx) : currentIndex;
         startTween(startIdx, target, direction, 0, 1, true, opts.duration * 1000, silent);
+        return;
+      }
+
+      // Target still loading: notify UI immediately so text feels responsive, then swap texture strictly once decoded if token still matches
+      if (!silent) notifyIndex(target);
+      load(target).then((tex) => {
+        if (destroyed || token !== activeToken || !tex) return;
+        const startIdx = animActive ? (progress > 0.5 && textures[toIdx] ? toIdx : fromIdx) : currentIndex;
+        startTween(startIdx, target, direction, 0, 1, true, opts.duration * 1000, true);
       });
     }
 
@@ -656,9 +725,25 @@ void main() {
 
       const shouldCommit = progress > 0.24 || Math.abs(velocityX) > 0.42;
       if (shouldCommit) {
-        const remDur = Math.max(220, (1 - progress) * opts.duration * 680);
-        startTween(fromIdx, toIdx, dir, progress, 1, true, remDur);
+        const target = toIdx;
+        const startFrom = fromIdx;
+        const startDir = dir;
+        const startP = progress;
+        const remDur = Math.max(220, (1 - startP) * opts.duration * 680);
+        if (textures[target]) {
+          activeToken += 1;
+          startTween(startFrom, target, startDir, startP, 1, true, remDur);
+        } else {
+          const token = ++activeToken;
+          activeTargetIndex = target;
+          notifyIndex(target);
+          load(target).then((tex) => {
+            if (destroyed || token !== activeToken || !tex) return;
+            startTween(startFrom, target, startDir, startP, 1, true, remDur, true);
+          });
+        }
       } else {
+        activeToken += 1;
         const remDur = Math.max(180, progress * 420);
         startTween(fromIdx, toIdx, dir, progress, 0, false, remDur);
       }
@@ -700,15 +785,9 @@ void main() {
       }
     }
 
-    // Load initial image immediately (and preload adjacent slides)
+    // Show initial fallback immediately and preload/decode ALL memes in background right away
     showFallback(currentIndex);
-    preloadNeighbors(currentIndex);
-
-    // Preload remaining images gently in background for zero-stutter swipes
-    window.setTimeout(() => {
-      if (destroyed) return;
-      for (let i = 0; i < count; i += 1) load(i);
-    }, 600);
+    preloadAll();
 
     function destroy() {
       destroyed = true;

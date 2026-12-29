@@ -269,6 +269,15 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 
+@app.middleware("http")
+async def add_static_cache_headers(request: Request, call_next: Any) -> Response:
+    """Cache /static/ assets in the browser so new tabs avoid cold serverless fetches."""
+    response = await call_next(request)
+    if request.url.path.startswith("/static/") and "cache-control" not in response.headers:
+        response.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800"
+    return response
+
+
 class ScanRequest(BaseModel):
     """Validated scan target payload."""
 
