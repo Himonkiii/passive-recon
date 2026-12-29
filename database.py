@@ -44,6 +44,7 @@ def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
             """
             CREATE TABLE IF NOT EXISTS scans (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL DEFAULT '',
                 domain TEXT NOT NULL,
                 scanned_at TEXT NOT NULL,
                 overall_status TEXT NOT NULL,
@@ -53,10 +54,28 @@ def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
             )
             """
         )
+        # Migrate existing databases safely without dropping local history
+        existing_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(scans)").fetchall()
+        }
+        if "session_id" not in existing_cols:
+            conn.execute("ALTER TABLE scans ADD COLUMN session_id TEXT NOT NULL DEFAULT ''")
         conn.execute(
             """
             CREATE INDEX IF NOT EXISTS idx_scans_domain_scanned_at
             ON scans (domain, scanned_at DESC, id DESC)
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_scans_session_domain
+            ON scans (session_id, domain, id DESC)
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_scans_session_id
+            ON scans (session_id, id DESC)
             """
         )
         conn.commit()
@@ -65,6 +84,7 @@ def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
 def _deserialize_row(row: sqlite3.Row) -> dict[str, Any]:
     return {
         "id": int(row["id"]),
+        "session_id": row["session_id"],
         "domain": row["domain"],
         "scanned_at": row["scanned_at"],
         "overall_status": row["overall_status"],
@@ -81,16 +101,18 @@ def save_scan(
     summary: dict[str, Any],
     data: dict[str, Any],
     diff: dict[str, Any],
+    session_id: str = "",
     db_path: Path = DB_PATH,
 ) -> int:
-    """Persist a completed scan report and return its database ID."""
+    """Persist a completed scan report scoped to session_id and return its database ID."""
     with _connect(db_path) as conn:
         cursor = conn.execute(
             """
-            INSERT INTO scans (domain, scanned_at, overall_status, summary_json, data_json, diff_json)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO scans (session_id, domain, scanned_at, overall_status, summary_json, data_json, diff_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                session_id,
                 domain,
                 scanned_at,
                 overall_status,
@@ -103,29 +125,46 @@ def save_scan(
         return int(cursor.lastrowid)
 
 
-def get_latest_scan_for_domain(domain: str, db_path: Path = DB_PATH) -> dict[str, Any] | None:
-    """Fetch the most recent stored scan for a domain, if any."""
+def get_latest_scan_for_domain(
+    domain: str,
+    session_id: str | None = None,
+    db_path: Path = DB_PATH,
+) -> dict[str, Any] | None:
+    """Fetch the most recent stored scan for a domain (scoped to session_id when provided)."""
     with _connect(db_path) as conn:
-        row = conn.execute(
-            """
-            SELECT id, domain, scanned_at, overall_status, summary_json, data_json, diff_json
-            FROM scans
-            WHERE domain = ?
-            ORDER BY id DESC
-            LIMIT 1
-            """,
-            (domain,),
-        ).fetchone()
+        if session_id is not None:
+            row = conn.execute(
+                """
+                SELECT id, session_id, domain, scanned_at, overall_status, summary_json, data_json, diff_json
+                FROM scans
+                WHERE domain = ? AND session_id = ?
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (domain, session_id),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                """
+                SELECT id, session_id, domain, scanned_at, overall_status, summary_json, data_json, diff_json
+                FROM scans
+                WHERE domain = ?
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (domain,),
+            ).fetchone()
     return _deserialize_row(row) if row else None
 
 
 def get_recent_cached_scan(
     domain: str,
     max_age_minutes: int = 10,
+    session_id: str | None = None,
     db_path: Path = DB_PATH,
 ) -> dict[str, Any] | None:
     """Return the latest scan for domain if it was recorded within max_age_minutes."""
-    latest = get_latest_scan_for_domain(domain, db_path=db_path)
+    latest = get_latest_scan_for_domain(domain, session_id=session_id, db_path=db_path)
     if latest is None:
         return None
 
@@ -147,31 +186,50 @@ def get_recent_cached_scan(
     return None
 
 
-def get_scan_by_id(scan_id: int, db_path: Path = DB_PATH) -> dict[str, Any] | None:
-    """Fetch a single stored scan by primary key ID."""
+def get_scan_by_id(
+    scan_id: int,
+    session_id: str | None = None,
+    db_path: Path = DB_PATH,
+) -> dict[str, Any] | None:
+    """Fetch a single stored scan by primary key ID (scoped to session_id when provided)."""
     with _connect(db_path) as conn:
-        row = conn.execute(
-            """
-            SELECT id, domain, scanned_at, overall_status, summary_json, data_json, diff_json
-            FROM scans
-            WHERE id = ?
-            """,
-            (scan_id,),
-        ).fetchone()
+        if session_id is not None:
+            row = conn.execute(
+                """
+                SELECT id, session_id, domain, scanned_at, overall_status, summary_json, data_json, diff_json
+                FROM scans
+                WHERE id = ? AND session_id = ?
+                """,
+                (scan_id, session_id),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                """
+                SELECT id, session_id, domain, scanned_at, overall_status, summary_json, data_json, diff_json
+                FROM scans
+                WHERE id = ?
+                """,
+                (scan_id,),
+            ).fetchone()
     return _deserialize_row(row) if row else None
 
 
 def list_scans(
     limit: int = 25,
     domain: str | None = None,
+    session_id: str | None = None,
     db_path: Path = DB_PATH,
 ) -> list[dict[str, Any]]:
-    """List recent scans ordered newest-first, optionally filtered by domain."""
+    """List recent scans ordered newest-first, optionally filtered by session_id and domain."""
+    clauses: list[str] = []
     params: list[Any] = []
-    where_clause = ""
+    if session_id is not None:
+        clauses.append("session_id = ?")
+        params.append(session_id)
     if domain:
-        where_clause = "WHERE domain = ?"
+        clauses.append("domain = ?")
         params.append(domain)
+    where_clause = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     params.append(limit)
 
     with _connect(db_path) as conn:
@@ -202,41 +260,75 @@ def list_scans(
     return results
 
 
-def delete_scan_by_id(scan_id: int, db_path: Path = DB_PATH) -> bool:
-    """Delete a single scan by primary key ID. Returns True if a row was removed."""
+def delete_scan_by_id(
+    scan_id: int,
+    session_id: str | None = None,
+    db_path: Path = DB_PATH,
+) -> bool:
+    """Delete a single scan by primary key ID (scoped to session_id when provided)."""
     with _connect(db_path) as conn:
-        cursor = conn.execute("DELETE FROM scans WHERE id = ?", (scan_id,))
+        if session_id is not None:
+            cursor = conn.execute(
+                "DELETE FROM scans WHERE id = ? AND session_id = ?",
+                (scan_id, session_id),
+            )
+        else:
+            cursor = conn.execute("DELETE FROM scans WHERE id = ?", (scan_id,))
         conn.commit()
         return cursor.rowcount > 0
 
 
-def delete_scans_bulk(scan_ids: list[int], db_path: Path = DB_PATH) -> list[int]:
-    """Delete multiple scans in a single transaction and return the IDs actually deleted."""
+def delete_scans_bulk(
+    scan_ids: list[int],
+    session_id: str | None = None,
+    db_path: Path = DB_PATH,
+) -> list[int]:
+    """Delete multiple scans in a single transaction (scoped to session_id when provided)."""
     if not scan_ids:
         return []
     unique_ids = list(dict.fromkeys(int(i) for i in scan_ids))
     placeholders = ",".join("?" for _ in unique_ids)
+    params: list[Any] = list(unique_ids)
+    where_sql = f"id IN ({placeholders})"
+    if session_id is not None:
+        where_sql += " AND session_id = ?"
+        params.append(session_id)
     with _connect(db_path) as conn:
         conn.execute("BEGIN")
         existing_rows = conn.execute(
-            f"SELECT id FROM scans WHERE id IN ({placeholders}) ORDER BY id ASC",
-            unique_ids,
+            f"SELECT id FROM scans WHERE {where_sql} ORDER BY id ASC",
+            params,
         ).fetchall()
         deleted_ids = [int(row["id"]) for row in existing_rows]
         if deleted_ids:
             del_placeholders = ",".join("?" for _ in deleted_ids)
+            del_params: list[Any] = list(deleted_ids)
+            del_where = f"id IN ({del_placeholders})"
+            if session_id is not None:
+                del_where += " AND session_id = ?"
+                del_params.append(session_id)
             conn.execute(
-                f"DELETE FROM scans WHERE id IN ({del_placeholders})",
-                deleted_ids,
+                f"DELETE FROM scans WHERE {del_where}",
+                del_params,
             )
         conn.commit()
     return deleted_ids
 
 
-def delete_scans_by_domain(domain: str, db_path: Path = DB_PATH) -> int:
-    """Delete all stored scans for a normalized domain. Returns count deleted."""
+def delete_scans_by_domain(
+    domain: str,
+    session_id: str | None = None,
+    db_path: Path = DB_PATH,
+) -> int:
+    """Delete all stored scans for a normalized domain (scoped to session_id when provided)."""
     with _connect(db_path) as conn:
-        cursor = conn.execute("DELETE FROM scans WHERE domain = ?", (domain,))
+        if session_id is not None:
+            cursor = conn.execute(
+                "DELETE FROM scans WHERE domain = ? AND session_id = ?",
+                (domain, session_id),
+            )
+        else:
+            cursor = conn.execute("DELETE FROM scans WHERE domain = ?", (domain,))
         conn.commit()
         return int(cursor.rowcount)
 

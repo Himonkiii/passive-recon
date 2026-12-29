@@ -16,6 +16,7 @@ import re
 import secrets
 import time
 from typing import Any, AsyncIterator, Literal
+import uuid
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -100,6 +101,8 @@ def _load_dotenv(env_path: Path) -> None:
 _load_dotenv(BASE_DIR / ".env")
 
 ACTIVE_SCAN_COOKIE_NAME = "active_scan_once"
+SESSION_COOKIE_NAME = "pr_sid"
+SESSION_COOKIE_MAX_AGE_S = 60 * 60 * 24 * 365  # 1 year
 ACTIVE_SCAN_TOKEN_TTL_S = 300    # 5 minutes max before unused single-use token expires
 ACTIVE_SCAN_VERCEL_TTL_S = 90    # Short fallback TTL for stateless Vercel cold invocations
 ACTIVE_SCAN_RATE_LIMIT = 5       # max failed attempts per window
@@ -129,6 +132,34 @@ def _is_https_request(http_request: Request) -> bool:
     if os.environ.get("VERCEL"):
         return True
     return http_request.url.scheme == "https"
+
+
+def _is_valid_uuid(value: str) -> bool:
+    if not value:
+        return False
+    try:
+        parsed = uuid.UUID(value)
+    except (ValueError, AttributeError, TypeError):
+        return False
+    return str(parsed) == value.lower()
+
+
+def get_or_create_session_id(request: Request, response: Response) -> str:
+    """Read anonymous per-browser pr_sid cookie or mint a new HttpOnly UUID cookie."""
+    existing = (request.cookies.get(SESSION_COOKIE_NAME) or "").strip()
+    if _is_valid_uuid(existing):
+        return existing.lower()
+    new_sid = str(uuid.uuid4())
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=new_sid,
+        max_age=SESSION_COOKIE_MAX_AGE_S,
+        httponly=True,
+        samesite="lax",
+        secure=_is_https_request(request),
+        path="/",
+    )
+    return new_sid
 
 
 def _verify_active_scan_key(submitted: str) -> bool:
@@ -697,27 +728,39 @@ def _render_markdown_report(record: dict[str, Any]) -> str:
 @app.get("/", response_class=HTMLResponse)
 async def root(request: Request) -> HTMLResponse:
     """Serve the Starter / Landing Page."""
-    return templates.TemplateResponse(request=request, name="index.html")
+    resp = templates.TemplateResponse(request=request, name="index.html")
+    get_or_create_session_id(request, resp)
+    return resp
 
 
 @app.get("/report", response_class=HTMLResponse)
 async def report_page(request: Request) -> HTMLResponse:
     """Serve the Live Scan Progress & Results Page (?domain=...&force=...)."""
-    return templates.TemplateResponse(
+    resp = templates.TemplateResponse(
         request=request,
         name="report.html",
         context={"scan_id": None},
     )
+    get_or_create_session_id(request, resp)
+    return resp
 
 
 @app.get("/report/{scan_id}", response_class=HTMLResponse)
 async def report_by_id_page(request: Request, scan_id: int) -> HTMLResponse:
-    """Serve a bookmarkable saved scan report page."""
-    return templates.TemplateResponse(
+    """Serve a bookmarkable saved scan report page scoped to this browser session."""
+    probe = Response()
+    session_id = get_or_create_session_id(request, probe)
+    record = get_scan_by_id(scan_id, session_id=session_id) if scan_id > 0 else None
+    if record is None:
+        raise HTTPException(status_code=404, detail=f"Scan {scan_id} not found.")
+    resp = templates.TemplateResponse(
         request=request,
         name="report.html",
         context={"scan_id": scan_id},
     )
+    if "set-cookie" in probe.headers:
+        resp.headers.append("set-cookie", probe.headers["set-cookie"])
+    return resp
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -794,6 +837,7 @@ async def active_scan_unlock(payload: ActiveScanUnlockRequest, http_request: Req
 async def scan_domain(request: ScanRequest, http_request: Request, response: Response) -> dict[str, Any]:
     """Run (or serve cached) passive OSINT recon with SQLite persistence and change diffing."""
     domain = request.domain
+    session_id = get_or_create_session_id(http_request, response)
 
     if request.active_port_scan:
         if not _consume_active_scan_token(http_request):
@@ -806,7 +850,11 @@ async def scan_domain(request: ScanRequest, http_request: Request, response: Res
         response.delete_cookie(key=ACTIVE_SCAN_COOKIE_NAME, path="/")
 
     if not request.force:
-        cached = get_recent_cached_scan(domain, max_age_minutes=CACHE_TTL_MINUTES)
+        cached = get_recent_cached_scan(
+            domain,
+            max_age_minutes=CACHE_TTL_MINUTES,
+            session_id=session_id,
+        )
         if cached is not None:
             cached_ps = cached["data"].get("port_scan", {})
             needs_active = request.active_port_scan and (
@@ -931,7 +979,7 @@ async def scan_domain(request: ScanRequest, http_request: Request, response: Res
         "port_scan": port_scan,
     }
 
-    previous = get_latest_scan_for_domain(domain)
+    previous = get_latest_scan_for_domain(domain, session_id=session_id)
     diff = compute_diff(previous, report_data)
 
     scan_id = save_scan(
@@ -941,6 +989,7 @@ async def scan_domain(request: ScanRequest, http_request: Request, response: Res
         summary=summary,
         data=report_data,
         diff=diff,
+        session_id=session_id,
     )
 
     return {
@@ -976,12 +1025,15 @@ class BulkDeleteRequest(BaseModel):
 
 @app.get("/api/history")
 async def get_history(
+    http_request: Request,
+    response: Response,
     limit: int = Query(default=25, ge=1, le=500),
     domain: str | None = Query(default=None),
 ) -> dict[str, Any]:
-    """Return recent persisted scans, optionally filtered by domain."""
+    """Return recent persisted scans for this browser session, optionally filtered by domain."""
+    session_id = get_or_create_session_id(http_request, response)
     normalized_domain = domain.strip().lower().rstrip(".") if domain else None
-    scans = list_scans(limit=limit, domain=normalized_domain or None)
+    scans = list_scans(limit=limit, domain=normalized_domain or None, session_id=session_id)
     return {
         "count": len(scans),
         "scans": scans,
@@ -990,9 +1042,12 @@ async def get_history(
 
 @app.delete("/api/history")
 async def delete_history_for_domain(
+    http_request: Request,
+    response: Response,
     domain: str | None = Query(default=None),
 ) -> dict[str, Any]:
-    """Delete all saved scans matching a required domain query parameter."""
+    """Delete all saved scans in this browser session matching a required domain query parameter."""
+    session_id = get_or_create_session_id(http_request, response)
     normalized_domain = (domain or "").strip().lower().rstrip(".")
     if not normalized_domain:
         raise HTTPException(
@@ -1000,7 +1055,7 @@ async def delete_history_for_domain(
             detail="Query parameter 'domain' is required and must not be empty.",
         )
 
-    deleted_count = delete_scans_by_domain(normalized_domain)
+    deleted_count = delete_scans_by_domain(normalized_domain, session_id=session_id)
     if deleted_count == 0:
         raise HTTPException(
             status_code=404,
@@ -1014,9 +1069,14 @@ async def delete_history_for_domain(
 
 
 @app.post("/api/scans/bulk-delete")
-async def bulk_delete_scans(request: BulkDeleteRequest) -> dict[str, Any]:
-    """Delete multiple scans by ID in a single SQLite transaction."""
-    deleted_ids = delete_scans_bulk(request.scan_ids)
+async def bulk_delete_scans(
+    request: BulkDeleteRequest,
+    http_request: Request,
+    response: Response,
+) -> dict[str, Any]:
+    """Delete multiple scans in this browser session in a single SQLite transaction."""
+    session_id = get_or_create_session_id(http_request, response)
+    deleted_ids = delete_scans_bulk(request.scan_ids, session_id=session_id)
     return {
         "deleted_count": len(deleted_ids),
         "deleted_ids": deleted_ids,
@@ -1024,11 +1084,16 @@ async def bulk_delete_scans(request: BulkDeleteRequest) -> dict[str, Any]:
 
 
 @app.delete("/api/scans/{scan_id}")
-async def delete_scan(scan_id: int) -> dict[str, Any]:
-    """Delete a single saved scan by ID."""
+async def delete_scan(
+    scan_id: int,
+    http_request: Request,
+    response: Response,
+) -> dict[str, Any]:
+    """Delete a single saved scan by ID in this browser session."""
+    session_id = get_or_create_session_id(http_request, response)
     if scan_id <= 0:
         raise HTTPException(status_code=404, detail=f"Scan {scan_id} not found.")
-    deleted = delete_scan_by_id(scan_id)
+    deleted = delete_scan_by_id(scan_id, session_id=session_id)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Scan {scan_id} not found.")
     return {
@@ -1038,9 +1103,14 @@ async def delete_scan(scan_id: int) -> dict[str, Any]:
 
 
 @app.get("/api/scans/{scan_id}")
-async def get_scan(scan_id: int) -> dict[str, Any]:
-    """Return full stored scan JSON for a given scan ID."""
-    record = get_scan_by_id(scan_id)
+async def get_scan(
+    scan_id: int,
+    http_request: Request,
+    response: Response,
+) -> dict[str, Any]:
+    """Return full stored scan JSON for a given scan ID owned by this browser session."""
+    session_id = get_or_create_session_id(http_request, response)
+    record = get_scan_by_id(scan_id, session_id=session_id)
     if record is None:
         raise HTTPException(status_code=404, detail=f"Scan {scan_id} not found.")
 
@@ -1088,10 +1158,13 @@ async def list_memes() -> dict[str, Any]:
 @app.get("/api/scans/{scan_id}/export")
 async def export_scan(
     scan_id: int,
+    http_request: Request,
     format: Literal["markdown", "json"] = Query(default="markdown"),
 ) -> Response:
-    """Export a stored scan as a downloadable Markdown brief or JSON file."""
-    record = get_scan_by_id(scan_id)
+    """Export a stored scan as a downloadable Markdown brief or JSON file (session-scoped)."""
+    probe = Response()
+    session_id = get_or_create_session_id(http_request, probe)
+    record = get_scan_by_id(scan_id, session_id=session_id)
     if record is None:
         raise HTTPException(status_code=404, detail=f"Scan {scan_id} not found.")
 
@@ -1104,19 +1177,22 @@ async def export_scan(
             "overall_status": record["overall_status"],
             "diff": record["diff"],
         }
-        return Response(
+        resp = Response(
             content=json.dumps(payload, indent=2),
             media_type="application/json; charset=utf-8",
             headers={
                 "Content-Disposition": f'attachment; filename="osint-{safe_domain}-scan-{scan_id}.json"'
             },
         )
-
-    markdown = _render_markdown_report(record)
-    return Response(
-        content=markdown,
-        media_type="text/markdown; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="osint-{safe_domain}-scan-{scan_id}.md"'
-        },
-    )
+    else:
+        markdown = _render_markdown_report(record)
+        resp = Response(
+            content=markdown,
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="osint-{safe_domain}-scan-{scan_id}.md"'
+            },
+        )
+    if "set-cookie" in probe.headers:
+        resp.headers.append("set-cookie", probe.headers["set-cookie"])
+    return resp

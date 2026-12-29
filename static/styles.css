@@ -33,6 +33,8 @@
 html, body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  overflow-x: clip;
   background-color: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
@@ -40,6 +42,20 @@ html, body {
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+img, svg {
+  max-width: 100%;
+  height: auto;
+}
+
+canvas {
+  max-width: 100%;
+}
+
+.liquid-drag__canvas {
+  width: 100% !important;
+  height: 100% !important;
 }
 
 .font-mono {
@@ -980,7 +996,7 @@ html[data-theme="light"] .auth-modal-backdrop {
 
 .auth-modal-panel {
   width: 100%;
-  max-width: 440px;
+  max-width: min(92vw, 440px);
   border-radius: 6px;
   border: 1px solid var(--border-strong);
   background-color: var(--surface);

@@ -264,6 +264,30 @@
   font-size: 12px;
 }
 
+/* Mobile lane clearance so top-right Meme Rope never overlaps CardNav */
+@media (max-width: 768px) {
+  .card-nav-sticky-host {
+    padding: 0 60px 0 12px;
+    top: 10px;
+  }
+
+  .cn-top-bar {
+    height: 50px;
+    padding: 0 8px 0 10px;
+    gap: 8px;
+  }
+
+  .cn-brand {
+    font-size: 13.5px;
+  }
+
+  .cn-cta {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+}
+
 /* Individual nav cards */
 .cn-card {
   display: flex;
