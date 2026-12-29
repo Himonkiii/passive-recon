@@ -4,22 +4,41 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import sqlite3
 from typing import Any
 
-DB_PATH = Path(__file__).resolve().parent / "osint.db"
+_BASE_DIR = Path(__file__).resolve().parent
 
 
-def _connect(db_path: Path = DB_PATH) -> sqlite3.Connection:
-    conn = sqlite3.connect(str(db_path), timeout=10.0)
+def _resolve_db_path() -> Path:
+    """Resolve SQLite path safely for both local dev and read-only serverless runtimes."""
+    env_path = (os.getenv("DB_PATH") or "").strip()
+    if env_path:
+        return Path(env_path)
+    if os.getenv("VERCEL") or not os.access(_BASE_DIR, os.W_OK):
+        return Path("/tmp/osint.db")
+    return _BASE_DIR / "osint.db"
+
+
+DEFAULT_DB_PATH = _resolve_db_path()
+DB_PATH = DEFAULT_DB_PATH
+
+
+def _connect(db_path: Path | str = DEFAULT_DB_PATH) -> sqlite3.Connection:
+    target = Path(db_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(target), timeout=10.0)
     conn.row_factory = sqlite3.Row
     return conn
 
 
-def init_db(db_path: Path = DB_PATH) -> None:
+def init_db(db_path: Path | str = DEFAULT_DB_PATH) -> None:
     """Create the scans table and index if they do not already exist."""
-    with _connect(db_path) as conn:
+    target = Path(db_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with _connect(target) as conn:
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute(
             """

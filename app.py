@@ -71,8 +71,10 @@ app = FastAPI(
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 TEMPLATES_DIR = BASE_DIR / "templates"
-STATIC_DIR.mkdir(exist_ok=True)
-TEMPLATES_DIR.mkdir(exist_ok=True)
+if not STATIC_DIR.exists():
+    STATIC_DIR.mkdir(parents=True, exist_ok=True)
+if not TEMPLATES_DIR.exists():
+    TEMPLATES_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _load_dotenv(env_path: Path) -> None:
@@ -716,6 +718,12 @@ async def report_by_id_page(request: Request, scan_id: int) -> HTMLResponse:
         name="report.html",
         context={"scan_id": scan_id},
     )
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon() -> Response:
+    """Avoid spurious 404 favicon noise in browser and serverless logs."""
+    return Response(status_code=204)
 
 
 @app.get("/health")
