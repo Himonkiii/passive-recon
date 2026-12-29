@@ -1,0 +1,30 @@
+/* Faithful vanilla CSS for React Bits <ScrollReveal/> port */
+
+.scroll-reveal {
+  display: block;
+}
+
+.scroll-reveal-text {
+  display: block;
+}
+
+.scroll-reveal-word {
+  display: inline-block;
+  vertical-align: top;
+}
+
+.scroll-reveal-piece {
+  display: inline-block;
+  vertical-align: top;
+  will-change: transform, opacity, filter;
+}
+
+.scroll-reveal-line {
+  display: block;
+}
+
+.scroll-reveal-rise-mask {
+  display: inline-block;
+  vertical-align: top;
+  clip-path: inset(-1em -1em -0.15em -1em);
+}

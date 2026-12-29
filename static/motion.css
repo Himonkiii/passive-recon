@@ -1,0 +1,732 @@
+/* Restrained, matte-compatible React Bits-inspired motion layer */
+
+@property --star-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+:root {
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+/* Disable native smooth-scroll when Lenis is active to prevent scroll fighting */
+html.lenis,
+html.lenis body,
+html.lenis-active,
+html.lenis-active body {
+  height: auto;
+  scroll-behavior: auto !important;
+}
+
+/* ---------- Glass Surface Sticky Header with Scroll Depth ---------- */
+.glass-header {
+  background-color: rgba(11, 12, 14, 0.82);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
+  backdrop-filter: blur(12px) saturate(125%);
+  border-bottom: 1px solid #23262b;
+  transition: border-color 220ms var(--ease-smooth), background-color 220ms var(--ease-smooth), box-shadow 220ms var(--ease-smooth);
+}
+
+.glass-header.is-scrolled {
+  background-color: rgba(11, 12, 14, 0.92);
+  border-bottom-color: #2f343c;
+  box-shadow: 0 8px 24px -16px rgba(0, 0, 0, 0.65);
+}
+
+/* ---------- Subtle Spotlight Card (restrained matte sheen) ---------- */
+.spotlight-card {
+  position: relative;
+  --mx: -9999px;
+  --my: -9999px;
+  isolation: isolate;
+}
+
+.spotlight-card::before,
+.spotlight-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  transition: opacity 260ms var(--ease-smooth);
+}
+
+.spotlight-card::before {
+  z-index: 0;
+  background: radial-gradient(
+    320px circle at var(--mx) var(--my),
+    rgba(96, 165, 250, 0.045),
+    transparent 68%
+  );
+}
+
+.spotlight-card::after {
+  z-index: 1;
+  padding: 1px;
+  background: radial-gradient(
+    240px circle at var(--mx) var(--my),
+    rgba(96, 165, 250, 0.24),
+    rgba(243, 244, 246, 0.05) 45%,
+    transparent 74%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+.spotlight-card > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* ---------- Animated Content Entrance ---------- */
+@keyframes content-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.anim-enter {
+  opacity: 0;
+  animation: content-rise 520ms var(--ease-out-expo) var(--enter-delay, 0ms) forwards;
+  will-change: transform, opacity;
+}
+
+/* ---------- Star Border + Glare Hover (calm, restrained) ---------- */
+@keyframes star-border-spin {
+  to {
+    --star-angle: 360deg;
+  }
+}
+
+.star-border-cta {
+  position: relative;
+  overflow: hidden;
+  transition: transform 150ms var(--ease-spring), background-color 180ms ease;
+}
+
+.star-border-cta:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.star-border-cta::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--star-angle),
+    transparent 0deg,
+    transparent 245deg,
+    rgba(96, 165, 250, 0.85) 305deg,
+    rgba(243, 244, 246, 0.9) 340deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: star-border-spin 5.4s linear infinite;
+}
+
+.star-border-cta:hover:not(:disabled)::before,
+.star-border-cta:focus-visible::before {
+  animation-duration: 2.4s;
+}
+
+.glare-hover {
+  position: relative;
+  overflow: hidden;
+}
+
+.glare-hover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 25%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 75%
+  );
+  transform: translateX(-130%);
+  transition: transform 560ms var(--ease-out-expo);
+}
+
+.glare-hover:hover:not(:disabled)::after {
+  transform: translateX(130%);
+}
+
+/* ---------- Sliding Tab Underline Indicator ---------- */
+.tab-bar-wrap {
+  position: relative;
+}
+
+.tab-bar-wrap .tab-item[aria-selected="true"] {
+  border-bottom-color: transparent;
+}
+
+#report-tab-indicator {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  width: 0;
+  background-color: #60a5fa;
+  border-radius: 9999px;
+  transform: translateX(0);
+  transition:
+    transform 300ms var(--ease-out-expo),
+    width 300ms var(--ease-out-expo);
+  pointer-events: none;
+}
+
+@keyframes panel-glide {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.panel-glide {
+  animation: panel-glide 260ms var(--ease-out-expo) forwards;
+}
+
+/* ---------- Calm Border Glow (Changes Since Last Check banner only) ---------- */
+@keyframes diff-pulse {
+  0%, 100% {
+    border-color: rgba(251, 191, 36, 0.34);
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0);
+  }
+  50% {
+    border-color: rgba(251, 191, 36, 0.58);
+    box-shadow: 0 0 18px -8px rgba(251, 191, 36, 0.28);
+  }
+}
+
+.diff-border-glow {
+  animation: diff-pulse 3.4s ease-in-out infinite;
+}
+
+/* ---------- Smooth Row Removal Animation ---------- */
+.row-removing {
+  opacity: 0 !important;
+  transform: translateX(-18px) !important;
+  transition: opacity 240ms var(--ease-smooth), transform 240ms var(--ease-smooth) !important;
+  pointer-events: none;
+}
+
+/* ---------- Floating Bulk Action Bar ---------- */
+.bulk-action-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px 10px 18px;
+  border-radius: 12px;
+  background-color: rgba(18, 20, 23, 0.9);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid #2f333a;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  transform: translate(-50%, 120%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 280ms var(--ease-out-expo), opacity 220ms var(--ease-smooth);
+}
+
+.bulk-action-bar.visible {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ---------- Custom Dark Confirmation Modal ---------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background-color: rgba(0, 0, 0, 0.68);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.modal-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modal-panel {
+  width: 100%;
+  max-width: 440px;
+  background-color: #14171b;
+  border: 1px solid #2f333a;
+  border-radius: 12px;
+  padding: 22px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  transform: translateY(8px) scale(0.97);
+  transition: transform 220ms var(--ease-out-expo);
+}
+
+.modal-backdrop.open .modal-panel {
+  transform: translateY(0) scale(1);
+}
+
+/* ---------- Danger Button ---------- */
+.btn-danger {
+  background-color: #dc2626;
+  color: #ffffff;
+  border: 1px solid #ef4444;
+  border-radius: 8px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 120ms var(--ease-spring);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background-color: #b91c1c;
+}
+
+.btn-danger:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* ---------- Toast Notifications ---------- */
+.toast-stack {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast-item {
+  pointer-events: auto;
+  min-width: 220px;
+  max-width: 360px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background-color: #16191d;
+  border: 1px solid #2f333a;
+  color: #f3f4f6;
+  font-size: 13px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  transform: translateY(10px);
+  opacity: 0;
+  transition: transform 240ms var(--ease-out-expo), opacity 200ms ease;
+}
+
+.toast-item.show {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.toast-item.tone-good {
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.toast-item.tone-danger {
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+/* ---------- Reduced Motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .anim-enter {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+
+  .star-border-cta::before,
+  .glare-hover::after {
+    display: none !important;
+  }
+
+  .diff-border-glow {
+    animation: none !important;
+    border-color: rgba(251, 191, 36, 0.38) !important;
+  }
+
+  .bulk-action-bar,
+  .modal-backdrop,
+  .modal-panel,
+  .toast-item,
+  #report-tab-indicator,
+  .row-removing,
+  .scan-progress-beam {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ---------- Solid Matte Hero Backdrop (Page 1) ---------- */
+.hero-matte-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: #0b0c0e;
+}
+
+.hero-matte-fade {
+  display: none;
+}
+
+/* ---------- Minimal Live Scan Top Progress Beam (Page 2) ---------- */
+.scan-progress-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: rgba(96, 165, 250, 0.12);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.scan-progress-beam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 38%;
+  background: linear-gradient(90deg, transparent 0%, #60a5fa 45%, #93c5fd 60%, transparent 100%);
+  transform: translateX(-110%);
+  animation: scan-beam-slide 1.65s var(--ease-smooth) infinite;
+}
+
+@keyframes scan-beam-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(370%);
+  }
+}
+
+/* ---------- Suggested Fixes (Overview Tab) ---------- */
+.suggested-fixes-summary {
+  list-style: none;
+}
+
+.suggested-fixes-summary::-webkit-details-marker {
+  display: none;
+}
+
+.suggested-fixes[open] .suggested-fixes-chevron::after {
+  content: " ▲";
+  font-size: 9px;
+}
+
+.suggested-fixes:not([open]) .suggested-fixes-chevron::after {
+  content: " ▼";
+  font-size: 9px;
+}
+
+.fix-format-btn {
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: 5px;
+  color: #8b919a;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.fix-format-btn:hover {
+  color: #f3f4f6;
+}
+
+.fix-format-btn.is-active {
+  background: #1f242c;
+  color: #f3f4f6;
+}
+
+.fix-copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: 5px;
+  border: 1px solid #2b3038;
+  background: #14171c;
+  color: #d1d5db;
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+
+.fix-copy-btn:hover {
+  border-color: #60a5fa;
+  color: #f3f4f6;
+}
+
+.fix-copy-btn.is-copied {
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #34d399;
+}
+
+/* ---------- Clean Print / Save PDF Stylesheet (Page 2) ---------- */
+@media print {
+  @page {
+    margin: 14mm 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #card-nav-host,
+  header.glass-header,
+  #recheck-fresh-link,
+  #report-tabs,
+  #ribbon-metrics,
+  #ribbon-open-scan,
+  #progress-view,
+  #toast-root,
+  .toast-container,
+  .bulk-action-bar,
+  .print-hide,
+  .edge-light,
+  #click-spark-overlay,
+  canvas[style*="position: fixed"],
+  footer a {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .anim-enter {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+
+  /* Flatten dark cards & BorderGlow wrappers for crisp white PDF output */
+  .surface,
+  .border-glow-card,
+  .fix-card,
+  #human-summary-card,
+  #diff-section,
+  #report-tabs-card,
+  #findings-grid > div,
+  .activity-ribbon {
+    background: #ffffff !important;
+    border: 1px solid #e5e7eb !important;
+    box-shadow: none !important;
+    color: #111827 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .border-glow-card::before,
+  .border-glow-card::after {
+    display: none !important;
+  }
+
+  .border-glow-inner {
+    background: transparent !important;
+  }
+
+  h1, h2, h3, h4,
+  [class*="text-[#f3f4f6]"],
+  [class*="text-[#e5e7eb]"],
+  [class*="text-[#d1d5db]"],
+  [class*="text-[#c7ccd4]"] {
+    color: #111827 !important;
+  }
+
+  [class*="text-[#8b919a]"],
+  [class*="text-[#646a73]"] {
+    color: #4b5563 !important;
+  }
+
+  [class*="bg-[#0b0c0e]"],
+  [class*="bg-[#0f1114]"],
+  [class*="bg-[#121417]"],
+  [class*="bg-[#16191e]"],
+  [class*="bg-[#1f242c]"] {
+    background-color: #f9fafb !important;
+  }
+
+  [class*="border-[#23262b]"],
+  [class*="border-[#2f333a]"],
+  [class*="divide-[#23262b]"] > * {
+    border-color: #e5e7eb !important;
+  }
+
+  pre,
+  code {
+    background: #f9fafb !important;
+    color: #111827 !important;
+    border-color: #e5e7eb !important;
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+  }
+
+  .status-pill {
+    border: 1px solid #d1d5db !important;
+    background: #f3f4f6 !important;
+    color: #111827 !important;
+  }
+
+  #findings-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  #report-tabs-card {
+    border: none !important;
+    padding: 0 !important;
+  }
+
+  #report-tabs-card > div:last-child {
+    padding: 0 !important;
+  }
+
+  /* Expand all key report sections cleanly for print */
+  #panel-overview,
+  #panel-subdomains,
+  #panel-ports,
+  #panel-dns-headers,
+  #panel-domain-info {
+    display: block !important;
+    margin-top: 18px !important;
+    padding-top: 14px !important;
+    border-top: 1px solid #e5e7eb !important;
+  }
+
+  #panel-overview::before,
+  #panel-subdomains::before,
+  #panel-ports::before,
+  #panel-dns-headers::before,
+  #panel-domain-info::before {
+    display: block;
+    margin-bottom: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #374151;
+  }
+
+  #panel-overview::before { content: "Overview & Suggested Fixes"; }
+  #panel-subdomains::before { content: "Subdomains"; }
+  #panel-ports::before { content: "Ports & Known Bugs"; }
+  #panel-dns-headers::before { content: "DNS, Email & Headers"; }
+  #panel-domain-info::before { content: "Domain Info (RDAP)"; }
+
+  #panel-web-intel:not(:empty) {
+    display: block !important;
+    margin-top: 18px !important;
+    padding-top: 14px !important;
+    border-top: 1px solid #e5e7eb !important;
+  }
+
+  #panel-web-intel:not(:empty)::before {
+    content: "Hosting, TLS & Tech";
+    display: block;
+    margin-bottom: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #374151;
+  }
+
+  /* Compact subdomain list in multi-column layout for print */
+  #panel-subdomains input,
+  #panel-subdomains button,
+  #panel-ports input,
+  #panel-ports button,
+  #panel-ports canvas {
+    display: none !important;
+  }
+
+  #sub-grid {
+    max-height: none !important;
+    overflow: visible !important;
+    column-count: 3;
+    column-gap: 12px;
+    display: block !important;
+  }
+
+  #sub-grid > div {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-bottom: 5px;
+    padding: 3px 6px !important;
+    font-size: 10px !important;
+    white-space: normal !important;
+    word-break: break-all !important;
+  }
+
+  /* Expand CVE grids cleanly without clipped overflow */
+  .cve-extra {
+    grid-template-rows: 1fr !important;
+  }
+
+  .cve-extra-inner {
+    overflow: visible !important;
+  }
+
+  footer {
+    margin-top: 18px !important;
+    border-top: 1px solid #e5e7eb !important;
+    padding: 10px 0 0 !important;
+  }
+}

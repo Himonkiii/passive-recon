@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+osint.db
+osint.db-shm
+osint.db-wal
+osint.db-journal
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+Thumbs.db

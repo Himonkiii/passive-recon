@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Site Report — PassiveRecon</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("passiverecon-theme");
+        var theme = t === "light" || t === "dark" ? t : "dark";
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+      } catch (e) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" /></noscript>
+  <link rel="stylesheet" href="/static/styles.css?v=11" />
+  <link rel="stylesheet" href="/static/app.css?v=11" />
+  <link rel="stylesheet" href="/static/scroll-reveal.css?v=5" />
+  <link rel="stylesheet" href="/static/motion.css?v=9" />
+  <link rel="stylesheet" href="/static/card-nav.css?v=6" />
+  <link rel="stylesheet" href="/static/border-glow.css?v=5" />
+  <link rel="stylesheet" href="/static/activity-ribbon.css?v=5" />
+  <link rel="stylesheet" href="/static/pull-controls.css?v=10" />
+</head>
+<body class="min-h-screen w-full flex flex-col" data-initial-scan-id="{{ scan_id if scan_id is not none else '' }}">
+
+  <!-- Floating CardNav -->
+  <div id="card-nav-host"></div>
+
+  <!-- Compact Report Action Bar -->
+  <header class="glass-header relative z-20 w-full mt-4 border-t border-[#23262b]">
+    <div class="w-full px-5 sm:px-8 lg:px-12 xl:px-16 h-14 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-4 min-w-0">
+        <a href="/" class="text-[13px] text-[#8b919a] hover:text-[#f3f4f6] whitespace-nowrap transition-colors">
+          ← New check
+        </a>
+        <span class="text-[#2f333a] hidden sm:inline">|</span>
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="header-domain" class="font-mono text-[14px] font-medium text-[#f3f4f6] truncate">Loading…</span>
+          <span id="header-origin-badge" class="hidden status-pill status-neutral text-[11px]"></span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Quick check another site -->
+        <form id="recheck-form" class="hidden md:flex items-center gap-1.5 mr-1" novalidate>
+          <input
+            id="recheck-input"
+            type="text"
+            placeholder="Check another site…"
+            autocomplete="off"
+            spellcheck="false"
+            class="focus-ring h-8 w-48 lg:w-56 rounded-md border border-[#23262b] bg-[#121417] px-2.5 font-mono text-[12px] text-[#f3f4f6] placeholder-[#646a73]"
+          />
+          <button type="submit" class="btn-secondary glare-hover h-8 px-2.5 text-[12px]">Go</button>
+        </form>
+
+        <!-- Export Dropdown -->
+        <div id="export-wrap" class="relative">
+          <span class="inline-flex" data-magnet data-magnet-padding="56" data-magnet-strength="3" data-magnet-max-offset="10" data-magnet-exclusive="true">
+            <button
+              id="export-toggle"
+              type="button"
+              disabled
+              aria-haspopup="menu"
+              aria-expanded="false"
+              class="btn-secondary glare-hover h-8 px-3 text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <span>Export Report</span>
+              <svg class="w-3.5 h-3.5 text-[#8b919a]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+          </span>
+          <div id="export-menu" class="dropdown-menu hidden" role="menu">
+            <a id="export-md" href="#" class="dropdown-item" role="menuitem">
+              <span>Markdown Brief</span>
+              <span class="font-mono text-[11px] text-[#646a73]">.md</span>
+            </a>
+            <a id="export-json" href="#" class="dropdown-item" role="menuitem">
+              <span>Raw Data</span>
+              <span class="font-mono text-[11px] text-[#646a73]">.json</span>
+            </a>
+            <div class="my-1 border-t border-[#23262b]"></div>
+            <button id="export-print" type="button" class="dropdown-item w-full text-left cursor-pointer" role="menuitem">
+              <span>Print / Save PDF</span>
+              <span class="font-mono text-[11px] text-[#646a73]">pdf</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Delete Dropdown -->
+        <div id="delete-wrap" class="relative">
+          <button
+            id="delete-toggle"
+            type="button"
+            disabled
+            aria-haspopup="menu"
+            aria-expanded="false"
+            class="btn-secondary h-8 px-2.5 text-[12px] text-[#8b919a] hover:text-[#f87171] inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z" />
+            </svg>
+            <span class="hidden sm:inline">Delete</span>
+          </button>
+          <div id="delete-menu" class="dropdown-menu hidden" style="min-width: 220px;" role="menu">
+            <button id="delete-this-btn" type="button" class="dropdown-item text-[#f87171] cursor-pointer" role="menuitem">
+              <span>Delete this scan</span>
+            </button>
+            <button id="delete-domain-btn" type="button" class="dropdown-item text-[#f87171] cursor-pointer" role="menuitem">
+              <span id="delete-domain-label">Delete all scans</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full px-5 sm:px-8 lg:px-12 xl:px-16 py-8 space-y-6">
+
+    <!-- Error View -->
+    <section id="report-error" class="hidden surface max-w-2xl p-6 space-y-3">
+      <h1 class="text-[18px] font-semibold text-[#f3f4f6]">We couldn’t complete this check</h1>
+      <p id="report-error-text" class="text-[14px] text-[#8b919a]"></p>
+      <div class="pt-1 flex items-center gap-3">
+        <a href="/" class="btn-primary px-4 py-2 text-[13px] inline-block">Back to New Check</a>
+      </div>
+    </section>
+
+    <!-- Live Scan Progress View -->
+    <section id="progress-view" class="hidden max-w-2xl mx-auto py-12 anim-enter">
+      <div class="relative overflow-hidden rounded-xl border border-[#23262b] bg-[#121417] p-8">
+        <div class="scan-progress-track" aria-hidden="true">
+          <div class="scan-progress-beam"></div>
+        </div>
+        <div class="space-y-6">
+          <div>
+            <p class="text-[12px] font-medium uppercase tracking-wider text-[#646a73]">Passive check in progress</p>
+            <h1 class="mt-1.5 text-[24px] font-semibold tracking-[-0.02em] text-[#f3f4f6]">
+              Checking <span id="progress-domain" class="font-mono"></span>
+            </h1>
+            <p class="mt-1.5 text-[13px] text-[#8b919a]">
+              Gathering public records only. This usually takes 5 to 20 seconds depending on how fast public registries reply.
+            </p>
+          </div>
+
+          <ul id="progress-steps" class="divide-y divide-[#23262b] border-t border-b border-[#23262b]"></ul>
+
+          <p class="text-[12px] text-[#646a73]">
+            No passwords, private endpoints, or intrusive scans are ever used.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Loaded Report View -->
+    <div id="report-content" class="hidden w-full space-y-6">
+
+      <!-- Report Title & Meta -->
+      <section class="anim-enter flex flex-col sm:flex-row sm:items-end justify-between gap-3" style="--enter-delay: 0ms;">
+        <div>
+          <div class="flex flex-wrap items-center gap-3">
+            <h1 id="report-domain-title" class="font-mono text-[28px] sm:text-[32px] font-semibold tracking-[-0.025em] text-[#f3f4f6]"></h1>
+            <span id="report-overall-pill" class="status-pill status-neutral"></span>
+          </div>
+          <p id="report-meta-line" class="mt-1 text-[13px] text-[#8b919a]"></p>
+        </div>
+        <div class="flex items-center gap-2">
+          <a id="recheck-fresh-link" href="#" class="btn-secondary glare-hover px-3.5 py-1.5 text-[12px] inline-flex items-center gap-1.5">
+            Run fresh check
+          </a>
+        </div>
+      </section>
+
+      <!-- Human Summary Card with BorderGlow default preset -->
+      <section id="human-summary-card" class="p-6" data-border-glow data-border-glow-preset="default">
+        <div class="border-glow-inner space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-[13px] font-medium text-[#8b919a]">Plain-English summary</h2>
+            <span id="report-scan-ref" class="font-mono text-[12px] text-[#646a73]"></span>
+          </div>
+          <div id="human-summary" class="space-y-2 text-[15px] leading-relaxed text-[#e5e7eb] max-w-[95ch]"></div>
+        </div>
+      </section>
+
+      <!-- Changes Since Last Check with BorderGlow alert preset -->
+      <section id="diff-section" class="hidden p-5" data-border-glow data-border-glow-preset="alert" data-border-glow-animated="false">
+        <div class="border-glow-inner space-y-3">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 class="text-[15px] font-semibold text-[#fbbf24]">Changes since the last check</h2>
+            <span id="diff-prev-label" class="text-[12px] font-mono text-[#8b919a]"></span>
+          </div>
+          <div id="diff-source-note" class="hidden rounded-md border border-[#23262b] bg-[#0f1114] px-3 py-2 text-[13px] text-[#c7ccd4]"></div>
+          <ul id="diff-list" class="space-y-1.5 text-[13px] text-[#e5e7eb]"></ul>
+        </div>
+      </section>
+
+      <!-- Fluid Full-Width Key Findings Grid (6 cards) -->
+      <section class="anim-enter" style="--enter-delay: 90ms;">
+        <h2 class="text-[13px] font-medium text-[#8b919a] mb-3">Key findings</h2>
+        <div id="findings-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4"></div>
+      </section>
+
+      <!-- Historical Trend with ActivityRibbon -->
+      <section id="trend-section" class="anim-enter space-y-3" style="--enter-delay: 135ms;">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-[15px] font-medium text-[#f3f4f6]">Change history</h2>
+            <p class="text-[12px] text-[#8b919a]">Scrub across saved checks for this site—click or press Enter to open a snapshot.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div id="ribbon-metrics" class="inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#23262b] bg-[#121417] p-1" role="group" aria-label="History metric">
+              <button type="button" data-metric="subdomains" class="rounded-md px-2.5 py-1 text-[12px] font-medium bg-[#1f242c] text-[#f3f4f6] cursor-pointer transition-colors">Subdomains</button>
+              <button type="button" data-metric="ports" class="rounded-md px-2.5 py-1 text-[12px] font-medium text-[#8b919a] hover:text-[#f3f4f6] cursor-pointer transition-colors">Open Ports</button>
+              <button type="button" data-metric="cves" class="rounded-md px-2.5 py-1 text-[12px] font-medium text-[#8b919a] hover:text-[#f3f4f6] cursor-pointer transition-colors">Known CVEs</button>
+              <button type="button" data-metric="headers" class="rounded-md px-2.5 py-1 text-[12px] font-medium text-[#8b919a] hover:text-[#f3f4f6] cursor-pointer transition-colors">Header Score</button>
+            </div>
+            <span id="trend-count" class="text-[12px] font-mono text-[#646a73]"></span>
+          </div>
+        </div>
+
+        <div id="activity-ribbon-host" class="w-full"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+          <span id="ribbon-active-meta" class="text-[#8b919a] font-mono"></span>
+          <span class="inline-flex" data-magnet data-magnet-padding="52" data-magnet-strength="3" data-magnet-max-offset="9" data-magnet-scale="1.02" data-magnet-exclusive="true">
+            <a id="ribbon-open-scan" href="#" class="hidden text-[#60a5fa] hover:text-[#93c5fd] font-medium transition-colors">Open Scan →</a>
+          </span>
+        </div>
+        <p id="trend-empty" class="hidden text-[13px] text-[#8b919a]">
+          Run another check later to compare changes over time.
+        </p>
+      </section>
+
+      <!-- Full-Width Tabbed Deep Technical Details -->
+      <section id="report-tabs-card" class="anim-enter surface overflow-hidden" style="--enter-delay: 180ms;">
+        <div class="tab-bar-wrap border-b border-[#23262b] px-6 flex gap-7 overflow-x-auto" role="tablist" id="report-tabs">
+          <button type="button" role="tab" class="tab-item" data-tab="overview" aria-selected="true">Overview</button>
+          <button type="button" role="tab" class="tab-item" data-tab="subdomains" aria-selected="false">Subdomains</button>
+          <button type="button" role="tab" class="tab-item" data-tab="ports" aria-selected="false">Ports &amp; Known Bugs</button>
+          <button type="button" role="tab" class="tab-item" data-tab="dns-headers" aria-selected="false">DNS, Email &amp; Headers</button>
+          <button type="button" role="tab" class="tab-item" data-tab="domain-info" aria-selected="false">Domain Info</button>
+          <button type="button" role="tab" class="tab-item hidden" data-tab="web-intel" id="tab-btn-web-intel" aria-selected="false">Hosting, TLS &amp; Tech</button>
+          <div id="report-tab-indicator" aria-hidden="true"></div>
+        </div>
+
+        <div class="p-6">
+          <div id="panel-overview" class="tab-panel panel-glide"></div>
+          <div id="panel-subdomains" class="tab-panel hidden"></div>
+          <div id="panel-ports" class="tab-panel hidden"></div>
+          <div id="panel-dns-headers" class="tab-panel hidden"></div>
+          <div id="panel-domain-info" class="tab-panel hidden"></div>
+          <div id="panel-web-intel" class="tab-panel hidden"></div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer class="w-full border-t border-[#23262b] py-6 px-5 sm:px-8 lg:px-12 xl:px-16 mt-8">
+    <div class="w-full flex flex-col sm:flex-row items-center justify-between gap-2 text-[12px] text-[#646a73]">
+      <p>Strictly passive public records—use only on domains you own or have permission to check.</p>
+      <a href="/" class="hover:text-[#f3f4f6] transition-colors">Check another website</a>
+    </div>
+  </footer>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3/dist/ScrollTrigger.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"></script>
+  <script defer src="/static/theme.js?v=5"></script>
+  <script defer src="/static/smooth-scroll.js?v=5"></script>
+  <script defer src="/static/click-spark.js?v=5"></script>
+  <script defer src="/static/meme-burst.js?v=11"></script>
+  <script defer src="/static/pull-controls.js?v=10"></script>
+  <script defer src="/static/motion.js?v=5"></script>
+  <script defer src="/static/scroll-reveal.js?v=5"></script>
+  <script defer src="/static/card-nav.js?v=10"></script>
+  <script defer src="/static/border-glow.js?v=5"></script>
+  <script defer src="/static/activity-ribbon.js?v=5"></script>
+  <script defer src="/static/magnet.js?v=5"></script>
+  <script defer src="/static/report.js?v=10"></script>
+</body>
+</html>

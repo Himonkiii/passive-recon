@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PassiveRecon — See what any website exposes publicly</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("passiverecon-theme");
+        var theme = t === "light" || t === "dark" ? t : "dark";
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+      } catch (e) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" /></noscript>
+  <link rel="stylesheet" href="/static/styles.css?v=11" />
+  <link rel="stylesheet" href="/static/app.css?v=11" />
+  <link rel="stylesheet" href="/static/scroll-reveal.css?v=5" />
+  <link rel="stylesheet" href="/static/motion.css?v=9" />
+  <link rel="stylesheet" href="/static/card-nav.css?v=6" />
+  <link rel="stylesheet" href="/static/border-glow.css?v=5" />
+  <link rel="stylesheet" href="/static/liquid-drag.css?v=5" />
+  <link rel="stylesheet" href="/static/pull-controls.css?v=10" />
+</head>
+<body class="min-h-screen w-full flex flex-col">
+
+  <!-- Floating CardNav -->
+  <div id="card-nav-host"></div>
+
+  <main class="flex-1 w-full">
+    <!-- Full-Width Hero Section with Minimal Matte CSS Backdrop -->
+    <section
+      id="hero-section"
+      class="hero-matte-section relative overflow-hidden w-full px-5 sm:px-8 lg:px-12 xl:px-16 pt-20 pb-24 lg:pt-28 lg:pb-28 -mt-[72px] flex items-center"
+      style="isolation: isolate; min-height: min(86vh, 780px);"
+    >
+      <div class="hero-matte-backdrop" aria-hidden="true"></div>
+      <div class="hero-matte-fade" aria-hidden="true"></div>
+      <div id="hero-content" class="relative z-[2] w-full max-w-[1440px] mx-auto pt-12 lg:pt-16">
+        <div class="grid grid-cols-1 lg:grid-cols-12 items-center gap-10 lg:gap-14">
+          <!-- Left Column: Headline, Subtitle & Domain Search Form -->
+          <div class="lg:col-span-7 min-w-0">
+            <h1
+              class="text-[38px] sm:text-[50px] lg:text-[58px] font-semibold tracking-[-0.035em] leading-[1.08] text-[#f3f4f6] max-w-3xl"
+              data-scroll-reveal
+              data-sr-mode="enter"
+              data-sr-effect="rise"
+              data-sr-split="words"
+              data-sr-base-rotation="0"
+              data-sr-duration="0.65"
+              data-sr-stagger="0.045"
+              data-sr-blur="true"
+              data-sr-blur-strength="4"
+              data-sr-highlight="#60a5fa"
+            >
+              See what any website exposes to the public.
+            </h1>
+            <p class="anim-enter mt-5 text-[16px] sm:text-[17px] leading-relaxed text-[#8b919a] max-w-[62ch]" style="--enter-delay: 120ms;">
+              Reads public records—like DNS, certificate logs, and registration listings—and translates them into plain English. Strictly passive by default, with optional live port checks for authorized targets.
+            </p>
+
+            <!-- Wide Domain Input Form wrapped in BorderGlow -->
+            <div id="target-form" class="anim-enter mt-9 max-w-2xl p-4 sm:p-5" style="--enter-delay: 220ms;" data-border-glow data-border-glow-preset="default">
+              <div class="border-glow-inner">
+                <form id="starter-form" novalidate>
+                  <div class="flex flex-col sm:flex-row gap-3">
+                    <input
+                      id="starter-domain"
+                      type="text"
+                      name="domain"
+                      placeholder="Enter a domain like nmap.org or python.org"
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-label="Website domain"
+                      class="focus-ring flex-1 h-12 rounded-lg border border-[#23262b] bg-[#0b0c0e] px-4 font-mono text-[14px] text-[#f3f4f6] placeholder-[#646a73]"
+                    />
+                    <span
+                      class="inline-flex shrink-0"
+                      data-magnet
+                      data-magnet-padding="76"
+                      data-magnet-strength="2.6"
+                      data-magnet-max-offset="14"
+                      data-magnet-scale="1.03"
+                      data-magnet-tilt="4"
+                      data-magnet-exclusive="true"
+                    >
+                      <button
+                        id="starter-submit"
+                        type="submit"
+                        class="btn-primary star-border-cta glare-hover h-12 px-7 text-[14px] whitespace-nowrap"
+                      >
+                        Check Website
+                      </button>
+                    </span>
+                  </div>
+
+                  <div class="mt-3.5 flex flex-wrap items-center justify-between gap-3 px-0.5">
+                    <div class="flex flex-wrap items-center gap-2 text-[12px] text-[#8b919a]">
+                      <span>Try:</span>
+                      <span class="inline-flex" data-magnet data-magnet-padding="48" data-magnet-strength="3.2" data-magnet-max-offset="9" data-magnet-scale="1.03" data-magnet-exclusive="true">
+                        <button type="button" data-sample="example.com" class="glare-hover rounded-md border border-[#23262b] bg-[#0b0c0e] px-2.5 py-1 font-mono text-[#c7ccd4] hover:text-[#f3f4f6] hover:border-[#353a43] transition-colors cursor-pointer">example.com</button>
+                      </span>
+                      <span class="inline-flex" data-magnet data-magnet-padding="48" data-magnet-strength="3.2" data-magnet-max-offset="9" data-magnet-scale="1.03" data-magnet-exclusive="true">
+                        <button type="button" data-sample="python.org" class="glare-hover rounded-md border border-[#23262b] bg-[#0b0c0e] px-2.5 py-1 font-mono text-[#c7ccd4] hover:text-[#f3f4f6] hover:border-[#353a43] transition-colors cursor-pointer">python.org</button>
+                      </span>
+                      <span class="inline-flex" data-magnet data-magnet-padding="48" data-magnet-strength="3.2" data-magnet-max-offset="9" data-magnet-scale="1.03" data-magnet-exclusive="true">
+                        <button type="button" data-sample="nmap.org" class="glare-hover rounded-md border border-[#23262b] bg-[#0b0c0e] px-2.5 py-1 font-mono text-[#c7ccd4] hover:text-[#f3f4f6] hover:border-[#353a43] transition-colors cursor-pointer">nmap.org</button>
+                      </span>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-4">
+                      <label class="inline-flex items-center gap-2 text-[12px] text-[#8b919a] hover:text-[#f3f4f6] cursor-pointer select-none">
+                        <input
+                          id="starter-force"
+                          type="checkbox"
+                          class="h-3.5 w-3.5 rounded border-[#2f333a] bg-[#0b0c0e] accent-[#60a5fa]"
+                        />
+                        <span>Fresh scan</span>
+                      </label>
+                      <label
+                        class="inline-flex items-center gap-2 text-[12px] text-[#8b919a] hover:text-[#f3f4f6] cursor-pointer select-none"
+                        title="Opt-in: polite TCP connect check on 28 common ports. Use only on domains you own or have permission to test."
+                      >
+                        <input
+                          id="starter-active-scan"
+                          type="checkbox"
+                          class="h-3.5 w-3.5 rounded border-[#2f333a] bg-[#0b0c0e] accent-[#fbbf24]"
+                        />
+                        <span>Active port scan</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <p id="starter-error" class="hidden mt-3 text-[13px] text-[#f87171]" role="alert"></p>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Interactive State-Reactive Recon Companion Card -->
+          <div class="lg:col-span-5 flex justify-center lg:justify-end">
+            <div
+              id="recon-cat-card"
+              class="recon-card anim-enter w-full max-w-[400px] p-4 sm:p-5 rounded-2xl select-none"
+              style="--enter-delay: 260ms;"
+              data-border-glow
+              data-border-glow-preset="default"
+            >
+              <div class="border-glow-inner space-y-3.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="inline-flex items-center gap-2 min-w-0">
+                    <span id="recon-mood-label" class="font-mono text-[11px] font-medium tracking-wider text-[#8b919a] truncate">MOOD // PASSIVE</span>
+                  </div>
+                  <span id="recon-index-badge" class="font-mono text-[10px] text-[#646a73] shrink-0">01/10</span>
+                </div>
+
+                <div class="recon-frame relative aspect-square w-full overflow-hidden rounded-xl border border-[#23262b]">
+                  <div id="recon-liquid-host" class="w-full h-full" aria-label="Recon Companion meme carousel. Drag, use arrow keys, or click to cycle."></div>
+                </div>
+
+                <div class="flex items-center justify-between gap-2">
+                  <p id="recon-caption" class="recon-caption-pill text-[12.5px] leading-snug text-[#e5e7eb] truncate" title="Politely reading public records.">
+                    Politely reading public records.
+                  </p>
+                </div>
+
+                <div class="flex items-center justify-between pt-1 border-t border-[#23262b] text-[11px] text-[#646a73]">
+                  <span>Drag or click to vibe-check</span>
+                  <span class="font-mono">hehehehehe ;)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Full-Width Editorial Statement Block -->
+    <section class="w-full px-5 sm:px-8 lg:px-12 xl:px-16 py-24 lg:py-32 border-t border-[#23262b]">
+      <p
+        class="text-[26px] sm:text-[36px] lg:text-[42px] font-medium tracking-[-0.025em] leading-[1.24] text-[#f3f4f6] max-w-5xl"
+        data-scroll-reveal
+        data-sr-mode="scrub"
+        data-sr-split="words"
+        data-sr-effect="fade"
+        data-sr-base-opacity="0.1"
+        data-sr-base-rotation="3"
+        data-sr-stagger="0.05"
+        data-sr-smoothing="0"
+        data-sr-blur="true"
+        data-sr-blur-strength="2.5"
+        data-sr-word-end="bottom 75%"
+        data-sr-rotation-end="bottom 75%"
+      >
+        Public records, translated into plain English. No active scans, no noise—just what a domain exposes to anyone looking.
+      </p>
+    </section>
+
+    <!-- Full-Width Editorial Guide: What this checks & what it means -->
+    <section id="checks-bento" class="w-full px-5 sm:px-8 lg:px-12 xl:px-16 py-16 border-t border-[#23262b]">
+      <div class="mb-9">
+        <div class="cap-eyebrow">
+          <span class="cap-eyebrow-bar" aria-hidden="true"></span>
+          <span>CAPABILITIES // PASSIVE BY DEFAULT</span>
+        </div>
+        <h2
+          class="text-[22px] sm:text-[26px] font-semibold tracking-[-0.02em] text-[#f3f4f6]"
+          data-scroll-reveal
+          data-sr-mode="enter"
+          data-sr-effect="rise"
+          data-sr-base-rotation="0"
+          data-sr-duration="0.55"
+          data-sr-stagger="0.04"
+          data-sr-blur="true"
+          data-sr-blur-strength="3"
+        >
+          What this checks &amp; what it means
+        </h2>
+        <p class="mt-2 text-[14px] text-[#8b919a] max-w-[65ch]">
+          Six plain-English checks assembled strictly from open, keyless public records.
+        </p>
+      </div>
+
+      <div id="checks-split-host" class="w-full"></div>
+    </section>
+
+    <!-- Full-Width Recent Checks Table -->
+    <section id="recent-checks" class="w-full px-5 sm:px-8 lg:px-12 xl:px-16 py-16 border-t border-[#23262b]">
+      <div class="flex flex-wrap items-baseline justify-between gap-3 mb-5">
+        <div class="flex items-baseline gap-3">
+          <h2
+            class="text-[20px] sm:text-[22px] font-semibold tracking-[-0.02em] text-[#f3f4f6]"
+            data-scroll-reveal
+            data-sr-mode="enter"
+            data-sr-effect="rise"
+            data-sr-base-rotation="0"
+            data-sr-duration="0.55"
+            data-sr-stagger="0.04"
+            data-sr-blur="true"
+            data-sr-blur-strength="3"
+          >
+            Recent checks
+          </h2>
+          <span id="recent-count" class="text-[12px] font-mono text-[#646a73]"></span>
+        </div>
+        <span class="text-[12px] text-[#646a73]">Select rows to bulk delete or manage saved history</span>
+      </div>
+
+      <div id="recent-card" class="surface w-full overflow-hidden">
+        <div id="recent-table-wrap" class="w-full overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-[#23262b] text-[12px] text-[#646a73]">
+                <th class="w-11 px-4 py-3.5">
+                  <input
+                    id="select-all-checkbox"
+                    type="checkbox"
+                    aria-label="Select all scans"
+                    class="h-3.5 w-3.5 rounded border-[#2f333a] bg-[#0b0c0e] accent-[#60a5fa] cursor-pointer align-middle"
+                  />
+                </th>
+                <th class="px-4 py-3.5 font-medium">Domain</th>
+                <th class="px-4 py-3.5 font-medium">Summary</th>
+                <th class="px-4 py-3.5 font-medium">Status</th>
+                <th class="px-4 py-3.5 font-medium">Last checked</th>
+                <th class="px-4 py-3.5 font-medium text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="recent-tbody" class="divide-y divide-[#23262b] text-[13px]">
+              <tr>
+                <td colspan="6" class="px-4 py-10 text-center text-[#646a73]">Loading recent checks…</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Floating Frosted Bulk Action Bar -->
+  <div id="bulk-bar" class="bulk-action-bar" role="region" aria-label="Bulk selection actions">
+    <span id="bulk-count" class="text-[13px] font-medium text-[#f3f4f6] whitespace-nowrap">0 selected</span>
+    <span class="h-4 w-px bg-[#2f333a]"></span>
+    <button id="bulk-delete-btn" type="button" class="btn-danger px-3.5 py-1.5 text-[12px] whitespace-nowrap">
+      Delete selected
+    </button>
+    <button id="bulk-clear-btn" type="button" class="btn-secondary px-3 py-1.5 text-[12px] whitespace-nowrap">
+      Clear selection
+    </button>
+  </div>
+
+  <!-- Full-Width Honest Footer -->
+  <footer id="disclaimer" class="w-full border-t border-[#23262b] py-7 px-5 sm:px-8 lg:px-12 xl:px-16">
+    <div class="w-full flex flex-col sm:flex-row items-center justify-between gap-2 text-[12px] text-[#646a73]">
+      <p>Strictly passive public records—use only on domains you own or have permission to check.</p>
+      <p class="font-mono">by himonkiii--;)</p>
+    </div>
+  </footer>
+
+  <!-- Funny Meme Authorization Modal for Active Port Scan (6px sharp corners) -->
+  <div id="active-auth-modal" class="auth-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div id="active-auth-panel" class="auth-modal-panel">
+      <div class="grid grid-cols-2 gap-2.5 mb-4">
+        <div class="auth-meme-frame">
+          <img id="auth-meme-primary" alt="Suspicious cat checking authorization" decoding="async" draggable="false" />
+        </div>
+        <div class="auth-meme-frame">
+          <img id="auth-meme-secondary" alt="Pointing cat asking for key" decoding="async" draggable="false" />
+        </div>
+      </div>
+
+      <h3 id="auth-modal-title" class="text-[17px] font-semibold tracking-[-0.015em] text-[#f3f4f6]">
+        Hold up—you actually authorized for this?
+      </h3>
+      <p class="mt-1.5 text-[13px] leading-relaxed text-[#8b919a]">
+        Active port scanning sends live packets straight to the target. No unauthorized snooping—drop the secret key to prove you’re allowed.
+      </p>
+
+      <form id="active-auth-form" class="mt-4 space-y-3" novalidate>
+        <input
+          id="active-auth-input"
+          type="password"
+          autocomplete="off"
+          placeholder="Enter authorization key..."
+          aria-label="Authorization key"
+          class="focus-ring w-full h-10 rounded-[6px] border border-[#23262b] bg-[#0b0c0e] px-3 font-mono text-[13px] text-[#f3f4f6] placeholder-[#646a73]"
+        />
+        <p id="active-auth-error" class="hidden text-[12px] font-mono text-[#f87171]" role="alert"></p>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button id="active-auth-cancel" type="button" class="btn-secondary rounded-[6px] h-9 px-4 text-[13px]">
+            Cancel
+          </button>
+          <button id="active-auth-submit" type="submit" class="btn-primary rounded-[6px] h-9 px-4 text-[13px]">
+            Unlock
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3/dist/ScrollTrigger.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"></script>
+  <script defer src="/static/theme.js?v=5"></script>
+  <script defer src="/static/smooth-scroll.js?v=5"></script>
+  <script defer src="/static/click-spark.js?v=5"></script>
+  <script defer src="/static/meme-burst.js?v=11"></script>
+  <script defer src="/static/pull-controls.js?v=10"></script>
+  <script defer src="/static/motion.js?v=5"></script>
+  <script defer src="/static/scroll-reveal.js?v=5"></script>
+  <script defer src="/static/card-nav.js?v=10"></script>
+  <script defer src="/static/border-glow.js?v=5"></script>
+  <script defer src="/static/liquid-drag.js?v=5"></script>
+  <script defer src="/static/magnet.js?v=5"></script>
+  <script defer src="/static/starter.js?v=11"></script>
+</body>
+</html>

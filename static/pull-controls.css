@@ -1,0 +1,193 @@
+/* Single top-right pull-down control: Cat/Dog Meme Rope (toggles theme + randomizes charm + full-screen meme burst) */
+
+.pull-controls-dock {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.pull-control {
+  position: fixed;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  pointer-events: auto;
+  outline: none;
+  transform-origin: top center;
+  will-change: transform;
+}
+
+.pull-control:active,
+.pull-control.is-dragging {
+  cursor: grabbing;
+}
+
+.pull-control:focus-visible .pull-focus-ring {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px rgba(96, 165, 250, 0.28);
+}
+
+/* Single hanging Cat/Dog Meme Rope at right: 24px */
+.meme-rope-btn {
+  right: 24px;
+  width: 48px;
+  /* Extra slack tucked above viewport edge so pulling down extends cord seamlessly */
+  margin-top: -124px;
+}
+
+.meme-rope-cord {
+  position: relative;
+  width: 7px;
+  height: 160px; /* 124 hidden slack + 36 visible cord above clasp/charm */
+  border-radius: 9999px;
+  background-color: #a47e56;
+  background-image:
+    repeating-linear-gradient(
+      -35deg,
+      rgba(255, 244, 224, 0.3) 0px,
+      rgba(255, 244, 224, 0.3) 3px,
+      rgba(74, 52, 32, 0.45) 3px,
+      rgba(74, 52, 32, 0.45) 6px
+    );
+  box-shadow: inset -1px 0 2px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme="light"] .meme-rope-cord {
+  background-color: #b0885e;
+  box-shadow: inset -1px 0 2px rgba(68, 42, 18, 0.35), 0 2px 5px rgba(15, 23, 42, 0.2);
+}
+
+.meme-rope-ring {
+  width: 13px;
+  height: 13px;
+  margin-top: -3px;
+  border-radius: 9999px;
+  border: 2px solid #9ca3af;
+  background: transparent;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  z-index: 2;
+}
+
+html[data-theme="light"] .meme-rope-ring {
+  border-color: #4b5363;
+}
+
+.meme-rope-charm {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  margin-top: -2px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  background: var(--surface-subtle, #0f1114);
+  box-shadow: 0 10px 22px -6px rgba(0, 0, 0, 0.72);
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1), border-color 180ms ease, box-shadow 200ms ease;
+}
+
+html[data-theme="light"] .meme-rope-charm {
+  border-color: #f1f3f6;
+  background: #dfe4ec;
+  box-shadow: 0 10px 20px -6px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.14);
+}
+
+.meme-rope-charm img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.meme-rope-btn:hover:not(.is-dragging) {
+  animation: rope-hover-sway 1.8s ease-in-out infinite;
+}
+
+@keyframes rope-hover-sway {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  25% { transform: translate3d(0, 0, 0) rotate(2.6deg); }
+  75% { transform: translate3d(0, 0, 0) rotate(-2.2deg); }
+}
+
+.meme-rope-btn.is-armed .meme-rope-charm {
+  border-color: #60a5fa;
+  transform: scale(1.1);
+  box-shadow: 0 12px 26px -4px rgba(96, 165, 250, 0.58);
+}
+
+html[data-theme="light"] .meme-rope-btn.is-armed .meme-rope-charm {
+  border-color: #2563eb;
+  box-shadow: 0 12px 26px -4px rgba(37, 99, 235, 0.48);
+}
+
+.meme-rope-pill {
+  margin-top: 6px;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  background: #60a5fa;
+  color: #0b0c0e;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.9);
+  transition: opacity 150ms ease, transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+html[data-theme="light"] .meme-rope-pill {
+  background: #2563eb;
+  color: #f8fafc;
+}
+
+.meme-rope-btn.is-armed .meme-rope-pill {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* Mobile tightening */
+@media (max-width: 640px) {
+  .meme-rope-btn {
+    right: 12px;
+    width: 42px;
+  }
+  .meme-rope-charm {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meme-rope-btn:hover:not(.is-dragging) {
+    animation: none;
+  }
+  .meme-rope-charm,
+  .meme-rope-pill {
+    transition: none;
+  }
+}
+
+@media print {
+  .pull-controls-dock,
+  #meme-burst-overlay,
+  #meme-mode-banner {
+    display: none !important;
+  }
+}
